@@ -1,11 +1,27 @@
 #!/bin/bash
-# 1. Put this script in /etc/letsencrypt/manual-hooks/
+# 1. Put this script and the .env file in /etc/letsencrypt/manual-hooks/
 # 2. When you run certbot on a domain for the first time call it with 
-#    --manual --manual-auth-hook /etc/letsencrypt/manual-hooks/SCRIPTNAME.sh
+#    --manual --manual-auth-hook /etc/letsencrypt/manual-hooks/dreamhost_certbot_auth_hook.sh
 # 3. When certbot renews it will call with that same argument as saved in /etc/letsencrypt/renewal/$CERTBOT_DOMAIN.conf
 
-API_KEY=YOUR_API_KEY_HERE
-API_URL="https://api.dreamhost.com/"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="${SCRIPT_DIR}/.env"
+
+if [ -f "$ENV_FILE" ]; then
+  set -a
+  source "$ENV_FILE"
+  set +a
+else
+  echo "ERROR: Missing .env file at $ENV_FILE"
+  exit 1
+fi
+
+if [ -z "$DH_API_KEY" ]; then
+  echo "ERROR: DH_API_KEY is not set in $ENV_FILE"
+  exit 1
+fi
+
+DH_API_URL="https://api.dreamhost.com/"
 
 #DOMAIN=$(expr match "$CERTBOT_DOMAIN" '.*\.\(.*\..*\)')
 DOMAIN=$(echo "$CERTBOT_DOMAIN" | awk -F. '{print $(NF-1)"."$NF}')
@@ -15,7 +31,7 @@ UUID=$(uuidgen)
 recordName="_acme-challenge.${CERTBOT_DOMAIN}"
 recordValue="${CERTBOT_VALIDATION}"
 
-LINK="${API_URL}?cmd=dns-add_record&type=TXT&value=${recordValue}&comment=ssl-validation&record=${recordName}&key=${API_KEY}&unique_id=${UUID}"
+LINK="${DH_API_URL}?cmd=dns-add_record&type=TXT&value=${recordValue}&comment=ssl-validation&record=${recordName}&key=${DH_API_KEY}&unique_id=${UUID}"
 
 RESPONSE=$(wget -O- -q "$LINK")
 if ! (echo "$RESPONSE" | grep -q 'success'); then
